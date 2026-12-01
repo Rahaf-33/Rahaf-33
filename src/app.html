@@ -308,7 +308,7 @@ a.btn.pri{color:var(--accent-fg)}
     </nav>
     <span class="status" id="status">جارٍ التحميل…</span>
     <select id="skinSel" aria-label="المظهر" title="المظهر">
-      <option value="">المظهر: تلقائي</option><option value="sea">بحري</option><option value="sand">رملي</option><option value="rose">وردي</option><option value="violet">بنفسجي</option><option value="forest">أخضر</option><option value="night">ليلي</option>
+      <option value="rose">المظهر: وردي (الافتراضي)</option><option value="auto">تلقائي</option><option value="sea">بحري</option><option value="sand">رملي</option><option value="violet">بنفسجي</option><option value="forest">أخضر</option><option value="night">ليلي</option>
     </select>
     <button class="btn sm edit" id="btnSettings" type="button">الإعدادات</button>
   </div></div>
@@ -1770,8 +1770,9 @@ view.addEventListener("toggle",function(e){var d=e.target;if(d.dataset&&d.datase
 view.addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target.id==="newSub"){e.preventDefault();var b=view.querySelector('[data-act="addSub"]');if(b)b.click()}});
 /* skins */
 (function(){
-  var s="";try{s=localStorage.getItem("skin")||""}catch(e){}
-  function apply(v){if(v)document.documentElement.setAttribute("data-skin",v);else document.documentElement.removeAttribute("data-skin")}
+  /* pink is the platform default until the viewer picks another look */
+  var s="rose";try{s=localStorage.getItem("skin")||"rose"}catch(e){}
+  function apply(v){if(v&&v!=="auto")document.documentElement.setAttribute("data-skin",v);else document.documentElement.removeAttribute("data-skin")}
   apply(s);$("skinSel").value=s;
   $("skinSel").onchange=function(){apply(this.value);try{localStorage.setItem("skin",this.value)}catch(e){}};
 })();
