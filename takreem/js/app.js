@@ -6,7 +6,7 @@ const hash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const STAGES = ['رياض الأطفال', 'المرحلة الابتدائية', 'المرحلة المتوسطة', 'المرحلة الثانوية', 'المرحلة الجامعية'], STEPS = ['البيانات', 'العبارات', 'الشكل والنصوص', 'الاعتماد والعرض'];
 const TEXTS = { title: ['عنوان الشهادة', 'شهادة تكريم'], intro: ['السطر الذي يسبق الاسم', 'بكل الفخر والاعتزاز تُمنح هذه الشهادة للطالبة'], teacherLabel: ['لقب المعلمة', 'معلمتكِ'], dateLabel: ['عنوان التاريخ', 'تاريخ التكريم'], closing: ['الخاتمة', 'مع خالص التهاني وأطيب الأمنيات'], gate: ['اللوحة فوق البوابة', 'حديقة التكريم'], hint: ['إرشاد الحديقة', 'ابحثي عن اللافتة التي تحمل اسمكِ، والمسي زهرتكِ لتتفتح وتكشف شهادتكِ'], done: ['عبارة اكتمال الحديقة', 'أزهرت الحديقة بإنجازاتكن'] };
-let S = { view: 'home', id: null, step: 0, pv: 0, q: '' }, B = null, ai, dl, aiBusy = null;
+let S = { view: 'boot', id: null, step: 0, pv: 0, q: '' }, B = null, ai, dl, aiBusy = null;
 const profile = () => Store.get('profile') || { id: 'profile', kind: 'profile' };
 
 /* ---------- البيانات ---------- */
@@ -41,13 +41,25 @@ const filmOf = (b, idx) => { const L = named(b); return { th: b.theme, items: L.
 let toastT; function toast(msg, act, fn) { const t = $('toast'); t.textContent = msg; if (act) { const x = document.createElement('button'); x.textContent = act; x.onclick = () => { t.classList.remove('on'); fn(); }; t.append(x); } t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), act ? 8000 : 4500); }
 function dialog(html) { const d = $('dlg'); d.innerHTML = `<div>${html}</div>`; if (!d.open) d.showModal(); return d; }
 
+/* ---------- الدخول ---------- */
+function login() {
+  S = { ...S, view: 'login', id: null, q: '' }; B = null; document.body.dataset.th = 'pink'; who();
+  view.innerHTML = `<section class="hero"><canvas id="hero" aria-hidden="true"></canvas><form id="login"><h1>حديقة التكريم</h1><p>اكتبي بياناتكِ للدخول. شغلكِ السابق على هذا الجهاز يظهر لكِ بالاسم نفسه.</p><label class="f">اسم المعلمة<input id="l-teacher" required autocomplete="off"></label><label class="f">اسم المدرسة<input id="l-school" autocomplete="off"></label><button class="btn big">دخول</button></form></section>`;
+  hero();
+}
+function enter(name, school) {
+  Store.open(name); const p = profile(); if (p.teacher !== name || (school && p.school !== school)) Store.put({ ...p, teacher: name, school: school || p.school || '' });
+  who(); Store.all('batch').length || Store.loose() ? go('home') : ACT.new();
+}
+function who() { document.body.classList.toggle('out', !Store.ready); $('exitBtn').hidden = !Store.who; }
+
 /* ---------- الرئيسية ---------- */
 let heroRaf;
 function home() {
   const all = Store.all('batch'), tp = Store.all('template'), q = S.q.trim(), L = all.filter(b => !q || [b.school, b.teacher, typeName(b), b.reason, b.occasion, ...b.students.map(s => s.name)].join(' ').includes(q));
   document.body.dataset.th = profile().theme || 'pink';
   view.innerHTML = `<section class="hero"><canvas id="hero" aria-hidden="true"></canvas><div><h1>حديقة التكريم</h1><p>أدخلي أسماء طالباتكِ، واعتمدي العبارات، ثم افتحي البوابة لتتفتح كل زهرة عن شهادة صاحبتها.</p><button class="btn big" data-act="new">تكريم جديد</button></div></section>
-  <div class="wrap"><div class="row"><h2>مجموعات التكريم</h2>${all.length > 3 ? `<input id="q" class="search" type="search" placeholder="ابحثي باسم أو نوع" value="${esc(S.q)}" aria-label="بحث">` : ''}</div>
+  <div class="wrap">${Store.loose() ? `<div class="box loose"><p>على هذا الجهاز ${Store.loose() === 1 ? 'عمل محفوظ' : 'أعمال محفوظة'} من قبل خارج مساحتكِ. أضيفيها فقط إن كانت لكِ.</p><button class="btn ghost sm" data-act="take">إضافتها إلى أعمالي</button></div>` : ''}<div class="row"><h2>${profile().teacher ? 'أعمال ' + esc(profile().teacher) : 'مجموعات التكريم'}</h2>${all.length > 3 ? `<input id="q" class="search" type="search" placeholder="ابحثي باسم أو نوع" value="${esc(S.q)}" aria-label="بحث">` : ''}</div>
   ${all.length ? `<div class="cards">${L.map(b => `<article class="card"><button class="thumb" data-act="open" data-id="${b.id}" aria-label="فتح المجموعة" style="background:${THEMES[b.theme].tint}"><canvas data-thumb="${b.id}"></canvas></button><div class="in"><span class="chip ${approved(b) ? 'y' : ''}">${approved(b) ? 'معتمدة' : 'مسودة'}</span><h3>${esc([typeName(b) || 'تكريم بلا نوع بعد', b.occasion].filter(Boolean).join(' - '))}</h3><small>${named(b).length ? esc(named(b).slice(0, 2).map(s => s.name.trim()).join('، ') + (named(b).length > 2 ? ` و${named(b).length - 2} غيرهن` : '')) : 'لم تُضف أسماء'}</small><small>${esc(dateText(b)[0])}</small><div class="row">${approved(b) ? `<button class="btn sm" data-act="play" data-id="${b.id}">تشغيل المشهد</button>` : `<button class="btn sm" data-act="open" data-id="${b.id}">متابعة</button>`}<button class="btn ghost sm" data-act="more" data-id="${b.id}">خيارات</button></div></div></article>`).join('') || '<p class="empty">لا توجد نتائج مطابقة.</p>'}</div>` : `<p class="empty">ستظهر هنا كل مجموعة تكريم تنشئينها، ويمكنكِ العودة إليها لتعديلها أو إعادة عرضها متى شئتِ.</p>`}
   <h2 style="margin-top:36px">القوالب</h2>${tp.length ? `<div class="cards">${tp.map(b => `<article class="card"><div class="in"><h3>${esc(b.label)}</h3><small>${esc([typeName(b), 'الثيم ' + THEMES[b.theme].name].filter(Boolean).join('، '))}</small><small>${esc(b.reason)}</small><div class="row"><button class="btn sm" data-act="useT" data-id="${b.id}">استخدام القالب</button><button class="btn ghost sm" data-act="del" data-id="${b.id}">حذف</button></div></div></article>`).join('')}</div>` : '<p class="empty">احفظي أي مجموعة قالباً من «خيارات» لتبدئي بها تكريماً جديداً بأسماء جديدة، بالنصوص والشكل نفسيهما.</p>'}</div>`;
   for (const cv of view.querySelectorAll('[data-thumb]')) { const b = Store.get(cv.dataset.thumb), s = named(b)[0], d = certData(b, s, 0), z = Cert.size(d), k = 420 / z.w; cv.width = 420; cv.height = z.h * k; Cert.draw(cv.getContext('2d'), 0, 0, k, 1, d); }
@@ -103,7 +115,7 @@ const AI_MSG = { not_granted: 'لم يُسمح باستخدام Claude في هذ
 const setPhrase = (s, text, src) => { if (s.phrase.trim() && s.phrase !== text) s.hist = [...s.hist, [s.phrase, s.src]].slice(-6); s.phrase = text; s.src = src; s.ok = ''; };
 const LIBSRC = 'من مكتبة العبارات الجاهزة', AISRC = 'كتبها الذكاء الاصطناعي';
 async function generate(list) {
-  if (aiBusy || !list.length) return; const b = B, ctl = new AbortController(); aiBusy = { ids: new Set(list.map(s => s.id)), ctl }; pane();
+  if (aiBusy || !list.length) return; const b = B, ctl = new AbortController(), ses = Store.session; aiBusy = { ids: new Set(list.map(s => s.id)), ctl }; pane();
   const used = b.students.map(s => s.phrase).filter(Boolean).concat(list.flatMap(s => s.hist.map(h => h[0])));
   const lib = L => L.forEach(s => { const p = libPhrase(b.type, used); used.push(p); setPhrase(s, p, LIBSRC); });
   try {
@@ -111,13 +123,15 @@ async function generate(list) {
     if (!ai) { lib(list); toast('الذكاء الاصطناعي غير متاح هنا الآن، فاختيرت عبارات من المكتبة الجاهزة تناسب نوع التكريم.'); }
     else for (let i = 0; i < list.length; i += 10) {
       const part = list.slice(i, i + 10), r = await ai.json(aiPrompt(b, part, used), { cache: false, signal: ctl.signal }); let bad = 0;
+      if (ses !== Store.session) return;
       part.forEach((s, k) => { const x = Array.isArray(r) ? r.find(y => y?.i === k) : null, t = typeof x?.text === 'string' ? x.text.replace(/^[«"“\s]+|[»"”\s]+$/g, '').trim().slice(0, 700) : ''; if (t) { setPhrase(s, t, AISRC); used.push(t); } else bad++; aiBusy.ids.delete(s.id); });
       Store.put(b); if (B === b && S.step === 1) pane(); if (bad) toast('لم تكتمل بعض العبارات. اضغطي «عبارة جديدة» لمن بقيت بلا عبارة.');
     }
   } catch (e) {
+    if (ses !== Store.session) return;
     if (e?.code === 'not_granted' || e?.code === 'sampling_disabled') { ai = null; lib(list); toast(AI_MSG[e.code]); }
     else if (e?.code !== 'cancelled') toast(AI_MSG[e?.code] || 'تعذّرت كتابة العبارة. أعيدي المحاولة أو اكتبيها بنفسكِ.');
-  } finally { aiBusy = null; Store.put(b); if (B === b) { pane(); } }
+  } finally { if (aiBusy?.ctl === ctl) aiBusy = null; if (ses === Store.session) Store.put(b); if (B === b) { pane(); } }
 }
 
 /* ---------- التصدير ---------- */
@@ -127,7 +141,7 @@ async function saveFile(filename, blob) {
     if (dl === undefined) dl = await claude.use('downloads'); if (!dl) { toast('لا يمكن حفظ الملفات من هذا العرض. افتحي الصفحة من حسابكِ في Claude.'); return false; }
     try { await dl.save({ filename, data: blob }); return true; } catch (e) { toast({ declined: 'أُلغي الحفظ.', rate_limited: 'انتظري قليلاً ثم أعيدي الحفظ.', host_unavailable: 'هذا التطبيق لا يحفظ الملفات. افتحي الصفحة من المتصفح.' }[e?.code] || 'تعذّر حفظ الملف. أعيدي المحاولة.'); return false; }
   }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return true;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return true;
 }
 async function working(msg, fn) { const d = dialog(`<h2>${msg}</h2><progress id="pg" max="1"></progress>`); try { return await fn(v => { const p = $('pg'); if (p) p.value = v; }); } catch (e) { console.error(e); toast('تعذّر تجهيز الملف. أعيدي المحاولة.'); } finally { d.close(); } }
 const cur = () => { const L = named(B), i = clamp(S.pv, 0, L.length - 1); return [certData(B, L[i], i), i]; };
@@ -157,7 +171,8 @@ function go(v, id, step = 0) { S = { ...S, view: v, id, step, pv: 0 }; B = id ? 
 const byId = id => B.students.find(s => s.id === id), refresh = () => { save(); pane(); };
 function play(id) { const b = Store.get(id); if (!approved(b)) return; if (B !== b) { B = b; } const back = S.view; $('toast').classList.remove('on'); Stage.start(filmOf(b), { save: i => dialog(`<h2>حفظ شهادة ${esc(named(b)[i].name)}</h2><div class="row"><button class="btn" data-act="one" data-f="pdf" data-v="${i}">PDF</button><button class="btn" data-act="one" data-f="png" data-v="${i}">صورة PNG</button><button class="btn ghost" data-act="closeD">إغلاق</button></div>`), exit: () => { if (back === 'home') { B = null; home(); } } }); }
 const ACT = {
-  home: () => go('home'), new: () => { const b = blank(); Store.put(b); go('edit', b.id); }, open: d => go('edit', d.id, approved(Store.get(d.id)) ? 3 : 0), play: d => play(d.id),
+  home: () => Store.ready && go('home'), logout: () => { aiBusy?.ctl.abort(); aiBusy = null; $('toast').classList.remove('on'); Store.exit(); login(); scrollTo(0, 0); }, take: () => { const n = Store.take(); home(); toast(n === 1 ? 'أُضيف العمل إلى أعمالكِ.' : 'أُضيفت الأعمال إلى أعمالكِ.'); },
+  new: () => { const b = blank(); Store.put(b); go('edit', b.id); }, open: d => go('edit', d.id, approved(Store.get(d.id)) ? 3 : 0), play: d => play(d.id),
   more: d => dialog(`<h2>خيارات المجموعة</h2><div class="pane"><button class="btn ghost" data-act="open" data-id="${d.id}">فتح وتعديل</button><button class="btn ghost" data-act="dup" data-id="${d.id}">مجموعة جديدة بالتصميم نفسه</button><button class="btn ghost" data-act="tpl" data-id="${d.id}">حفظ قالباً</button><button class="btn ghost" data-act="del" data-id="${d.id}">حذف المجموعة</button><button class="btn" data-act="closeD">إغلاق</button></div>`),
   dup: d => { const b = blank(Store.get(d.id)); Store.put(b); $('dlg').close(); go('edit', b.id); toast('أُنشئت مجموعة جديدة. أضيفي الأسماء وحدّثي السبب إن لزم.'); },
   useT: d => { const b = blank(Store.get(d.id)); Store.put(b); go('edit', b.id); },
@@ -165,7 +180,7 @@ const ACT = {
   tplOk: d => { const b = Store.get(d.id), { students, ok, date, ...r } = b; Store.put({ ...JSON.parse(JSON.stringify(r)), id: uid(), kind: 'template', created: Date.now(), label: $('tn').value.trim() || 'قالب' }); $('dlg').close(); if (S.view === 'home') home(); toast('حُفظ القالب في الصفحة الرئيسية.'); },
   del: d => { $('dlg').close(); Store.remove(d.id); home(); toast('حُذف.', 'تراجع', () => { Store.restore(d.id); if (S.view === 'home') home(); }); },
   settings: () => { const p = profile(); dialog(`<h2>بياناتي</h2><p class="note">تُعبّأ تلقائياً في كل تكريم جديد، ولا تغيّر المجموعات السابقة.</p><label class="f">اسم المعلمة<input id="p-teacher" value="${esc(p.teacher)}"></label><label class="f">اسم المدرسة<input id="p-school" value="${esc(p.school)}"></label><label class="f">الثيم المفضل<select id="p-theme">${Object.entries(THEMES).map(([k, t]) => `<option value="${k}" ${p.theme === k ? 'selected' : ''}>${t.name}</option>`).join('')}</select></label><div class="row"><button class="btn" data-act="saveP">حفظ</button><button class="btn ghost" data-act="closeD">إلغاء</button></div>`); },
-  saveP: () => { Store.put({ ...profile(), deleted: false, teacher: $('p-teacher').value.trim(), school: $('p-school').value.trim(), theme: $('p-theme').value }); $('dlg').close(); if (S.view === 'home') home(); toast('حُفظت بياناتكِ.'); },
+  saveP: () => { const n = $('p-teacher').value.trim(); if (Store.who && !n) return toast('اكتبي اسم المعلمة.'); if (!Store.rename(n)) { $('dlg').close(); return toast('يوجد عمل محفوظ بهذا الاسم على الجهاز. للوصول إليه اخرجي ثم ادخلي به.'); } Store.put({ ...profile(), deleted: false, teacher: $('p-teacher').value.trim(), school: $('p-school').value.trim(), theme: $('p-theme').value }); $('dlg').close(); if (S.view === 'home') home(); toast('حُفظت بياناتكِ.'); },
   closeD: () => $('dlg').close(),
   step: d => { S.step = +d.v; pane(); scrollTo(0, 0); }, pv: d => { const n = named(B).length; S.pv = (S.pv + +d.v + n) % n; preview(); },
   type: d => { B.type = d.v; refresh(); }, set: d => { B[d.k] = d.v; document.body.dataset.th = B.theme; refresh(); },
@@ -190,10 +205,11 @@ document.addEventListener('input', e => {
   else if (d.phrase) { const s = byId(d.phrase); s.phrase = el.value; if (!s.src.includes('بتعديلكِ')) s.src = s.src ? s.src + '، بتعديلكِ' : 'كتبتِها بنفسكِ'; S.pv = named(B).indexOf(s); const w = el.closest('.ph'), ok = phraseOk(B, s), btn = w.querySelector('[data-act=okP]'); w.classList.toggle('on', ok); w.querySelector('.chip')?.remove(); btn.disabled = !s.phrase.trim() || ok; btn.classList.toggle('ok', ok); btn.textContent = ok ? 'تم الاعتماد' : 'اعتماد العبارة'; const all = view.querySelector('[data-act=okAll]'); if (all) all.disabled = false; } else return;
   save(); steps(); preview();
 });
+document.addEventListener('submit', e => { if (e.target.id !== 'login') return; e.preventDefault(); const n = $('l-teacher').value.trim(); if (n) enter(n, $('l-school').value.trim()); });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset?.sn) { e.preventDefault(); ACT.addS(); } });
 document.addEventListener('focusin', e => { if (e.target.dataset?.phrase && B) { S.pv = Math.max(0, named(B).findIndex(s => s.id === e.target.dataset.phrase)); preview(); } });
 document.addEventListener('change', async e => {
-  if (e.target.id !== 'logo' || !e.target.files[0]) return; const b = B; try { const im = new Image(); im.src = URL.createObjectURL(e.target.files[0]); await im.decode(); const k = Math.min(1, 360 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = im.width * k; cv.height = im.height * k; cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(im.src); b.logo = cv.toDataURL('image/png'); Store.put(b); if (B === b) pane(); } catch { toast('تعذّر فتح الصورة. اختاري صورة PNG أو JPG.'); }
+  if (e.target.id !== 'logo' || !e.target.files[0]) return; const b = B, ses = Store.session; try { const im = new Image(); im.src = URL.createObjectURL(e.target.files[0]); await im.decode(); const k = Math.min(1, 360 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = im.width * k; cv.height = im.height * k; cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(im.src); if (ses !== Store.session) return; b.logo = cv.toDataURL('image/png'); Store.put(b); if (B === b) pane(); } catch { toast('تعذّر فتح الصورة. اختاري صورة PNG أو JPG.'); }
 });
 addEventListener('resize', preview);
 
@@ -201,9 +217,13 @@ addEventListener('resize', preview);
 Store.onState = t => $('saved').textContent = t;
 Store.onRemote = () => { if (S.view === 'home') home(); else if (B && !view.contains(document.activeElement)) { const n = Store.get(B.id); if (n && n !== B && !aiBusy) { B = n; if (!n.deleted) pane(); } } };
 const mark = $('mark').getContext('2d'); mark.translate(44, 62); lotus(mark, 40, 1, THEMES.pink.petals[2], THEMES.pink.leaf);
-const boot = d => { if (d?.view === 'edit' && Store.get(d.id)) { go('edit', d.id, d.step || 0); } else go('home'); };
+const resume = d => { who(); if (d?.view === 'edit' && Store.get(d.id)) go('edit', d.id, d.step || 0); else go('home'); };
+/* صاحبة الحساب تدخل مباشرة إلى مساحتها، وغيرها تدخل باسمها. لا يُعرض أي عمل قبل معرفة صاحبته */
+async function boot(d) {
+  if (IN_CLAUDE) { view.innerHTML = '<p class="empty wrap" style="margin-top:40px">جارٍ فتح مساحتكِ…</p>'; const acc = await Promise.race([Store.connect().catch(() => false), sleep(12000).then(() => false)]); if (acc) { await Promise.race([acc(), sleep(8000)]); return resume(d); } }
+  const n = Store.last(); if (n) { Store.open(n); resume(d); } else login();
+}
 const hot = window.claude?.hot; hot?.snapshot?.(() => { Store.now(); return { view: S.view, id: S.id, step: S.step }; }); hot?.ready ? hot.ready(boot) : boot(hot?.data);
-Store.state(); Store.connect().catch(() => { });
 if (IN_CLAUDE) { claude.use('sample').then(x => ai = x); claude.use('downloads').then(x => dl = x); }
 Promise.all(['400 20px Amiri', '700 20px Amiri', '700 20px "Aref Ruqaa"', '700 20px "Reem Kufi"', '400 20px Tajawal', '500 20px Tajawal', '700 20px Tajawal'].map(f => document.fonts.load(f, 'نص ab ١'))).then(() => { Cert.epoch++; if (S.view === 'home') { if (!$('dlg').open) home(); } else preview(); });
 }

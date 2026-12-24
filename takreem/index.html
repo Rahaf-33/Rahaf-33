@@ -8,12 +8,13 @@
 <link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="css/app.css">
 </head>
-<body data-th="pink">
+<body data-th="pink" class="out">
 <div id="app">
   <header id="bar">
-    <button class="brand" data-act="home"><canvas id="mark" width="88" height="88" aria-hidden="true"></canvas><span>حديقة التكريم</span></button>
+    <button class="brand" data-act="home" aria-label="حديقة التكريم، الرئيسية"><canvas id="mark" width="88" height="88" aria-hidden="true"></canvas><span>حديقة التكريم</span></button>
     <span id="saved" role="status"></span>
     <button class="btn ghost" data-act="settings">بياناتي</button>
+    <button class="btn ghost" data-act="logout" id="exitBtn" hidden>خروج</button>
     <claude-share></claude-share>
   </header>
   <main id="view"></main>
