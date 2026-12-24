@@ -6,10 +6,20 @@
 - `js/phrases.js` أنواع التكريم، ومكتبة العبارات، وطلب الذكاء الاصطناعي
 - `js/stage.js` العرض الحي، `js/sound.js` الأصوات
 - `js/export.js` تصدير PNG وPDF وMP4
-- `js/store.js` الحفظ: مساحة مستقلة لكل معلمة، في حسابها إن وُجد وإلا على جهازها باسمها (الاسم ليس كلمة مرور)، `js/app.js` لوحة المعلمة
+- `js/account.js` الحسابات (Supabase Auth)، `js/store.js` الحفظ السحابي والمزامنة، `js/app.js` لوحة المعلمة
+- `api/config.js` يعطي الصفحة العنوان والمفتاح العلني، `api/phrases.js` يطلب العبارات من Claude بمفتاح يبقى في الخادم
+- `supabase/schema.sql` الجداول وقواعد العزل (RLS)
 
-داخل Claude تُستخدم القدرات: `sample` و`db` و`user` و`downloads` و`ui`. وخارجه تعمل الصفحة بمكتبة العبارات الجاهزة، والدخول بالاسم مع الحفظ على الجهاز، والطباعة المباشرة.
+الإعداد والنشر: `SETUP.md`.
 
-تشغيل محلي: `python3 -m http.server` ثم فتح الصفحة.
+الأعمال لا تُحفظ في المتصفح؛ يُحفظ فيه رمز جلسة الدخول فقط. ولا تُرسل أسماء الطالبات إلى الذكاء الاصطناعي.
 
-الخطوط (Amiri وAref Ruqaa وReem Kufi وTajawal) برخصة SIL OFL، و`mp4-muxer` برخصة MIT.
+الاختبار محلياً على خدمات Supabase الرسمية (يحتاج Docker وPlaywright):
+
+    npm install && npm run stack
+    npm run dev                  # http://localhost:8130
+    npm run test:isolation       # محاولات وصول مباشرة بين حسابين
+    node tests/e2e.js            # سيناريو المعلمتين من المتصفح
+    bash tests/stack.sh stop
+
+الخطوط (Amiri وAref Ruqaa وReem Kufi وTajawal) برخصة SIL OFL، و`mp4-muxer` و`supabase-js` برخصة MIT.

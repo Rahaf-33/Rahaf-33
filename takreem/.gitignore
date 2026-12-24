@@ -1,0 +1,4 @@
+node_modules/
+tests/.local.env
+.env*
+.vercel/

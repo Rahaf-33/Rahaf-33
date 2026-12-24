@@ -1,12 +1,12 @@
 /* لوحة المعلمة: الرئيسية، المحرر بخطواته الأربع، والتصدير. */
 {
 const $ = i => document.getElementById(i), view = $('view'), esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]);
-const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7), sleep = ms => new Promise(r => setTimeout(r, ms));
+const uid = () => crypto.randomUUID(), sleep = ms => new Promise(r => setTimeout(r, ms));
 const hash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const STAGES = ['رياض الأطفال', 'المرحلة الابتدائية', 'المرحلة المتوسطة', 'المرحلة الثانوية', 'المرحلة الجامعية'], STEPS = ['البيانات', 'العبارات', 'الشكل والنصوص', 'الاعتماد والعرض'];
 const TEXTS = { title: ['عنوان الشهادة', 'شهادة تكريم'], intro: ['السطر الذي يسبق الاسم', 'بكل الفخر والاعتزاز تُمنح هذه الشهادة للطالبة'], teacherLabel: ['لقب المعلمة', 'معلمتكِ'], dateLabel: ['عنوان التاريخ', 'تاريخ التكريم'], closing: ['الخاتمة', 'مع خالص التهاني وأطيب الأمنيات'], gate: ['اللوحة فوق البوابة', 'حديقة التكريم'], hint: ['إرشاد الحديقة', 'ابحثي عن اللافتة التي تحمل اسمكِ، والمسي زهرتكِ لتتفتح وتكشف شهادتكِ'], done: ['عبارة اكتمال الحديقة', 'أزهرت الحديقة بإنجازاتكن'] };
-let S = { view: 'boot', id: null, step: 0, pv: 0, q: '' }, B = null, ai, dl, aiBusy = null;
+let S = { view: 'boot', id: null, step: 0, pv: 0, q: '' }, B = null, aiBusy = null;
 const profile = () => Store.get('profile') || { id: 'profile', kind: 'profile' };
 
 /* ---------- البيانات ---------- */
@@ -17,11 +17,12 @@ function blank(from = {}, keep = [...WHO, ...LOOK, ...CONTENT]) {
   for (const k of [...WHO, 'logo', 'theme', 'cal']) if (p[k] != null) b[k] = p[k]; for (const k of keep) if (from[k] != null && from[k] !== '') b[k] = from[k];
   return { ...b, id: uid(), kind: 'batch', created: Date.now(), date: today(), ok: '', students: [student()], texts: { ...Object.fromEntries(Object.entries(TEXTS).map(([k, v]) => [k, v[1]])), ...from.texts } };
 }
+const titleOf = b => b.title || [typeName(b) || 'تكريم بلا نوع بعد', b.occasion].filter(Boolean).join(' - ');
 const typeName = b => b.type ? (b.type === 'other' ? b.custom || TYPES.other.t : TYPES[b.type].t) : '';
 const named = b => b.students.filter(s => s.name.trim());
 /* اعتماد العبارة مرتبط بنصها وبسبب التكريم، فأي تعديل لاحق يلغيه تلقائياً */
 const phraseSig = (b, s) => hash([s.phrase.trim(), b.type, b.custom, b.occasion, b.reason, s.ach].join('|')), phraseOk = (b, s) => !!s.phrase.trim() && s.ok === phraseSig(b, s);
-const dataSig = b => hash(JSON.stringify([...WHO, ...CONTENT, 'date', 'cal'].map(k => b[k])) + JSON.stringify(b.texts) + named(b).map(s => s.name + s.phrase + s.ach).join('|'));
+const dataSig = b => hash(JSON.stringify([...WHO, ...CONTENT, 'date', 'cal'].map(k => b[k])) + JSON.stringify(Object.keys(TEXTS).map(k => b.texts[k])) + named(b).map(s => s.name + s.phrase + s.ach).join('|'));
 const missing = b => [[!b.teacher.trim(), 'اسم المعلمة', 0], [!b.school.trim(), 'اسم المدرسة', 0], [!named(b).length, 'اسم طالبة واحدة على الأقل', 0], [!b.type || (b.type === 'other' && !b.custom.trim()), 'نوع التكريم', 0], [!b.reason.trim() && !named(b).every(s => s.ach.trim()), 'سبب التكريم', 0], [!b.stage && !b.cls.trim(), 'المرحلة أو الصف', 0], [!b.date, 'تاريخ التكريم', 0]];
 const complete = b => missing(b).every(m => !m[0]), phrasesOk = b => named(b).length > 0 && named(b).every(s => phraseOk(b, s)), approved = b => complete(b) && phrasesOk(b) && b.ok === dataSig(b);
 const save = () => { if (B) Store.put(B); };
@@ -30,7 +31,7 @@ function dateText(b) {
   if (!b.date) return ['', '']; const [y, m, d] = b.date.split('-').map(Number), D = new Date(y, m - 1, d, 12), f = (ca, x) => new Intl.DateTimeFormat(`ar-SA-u-ca-${ca}-nu-arab`, { day: 'numeric', month: 'long', year: 'numeric' }).format(D).replace(/\s*(هـ|م|ميلادي)\s*$/, '') + ' ' + x;
   const G = f('gregory', 'م'), H = f('islamic-umalqura', 'هـ'); return b.cal === 'greg' ? [G, ''] : b.cal === 'hijri' ? [H, ''] : [H, G];
 }
-const imgs = new Map(); function logoImg(src) { if (!src) return null; let i = imgs.get(src); if (!i) { i = new Image(); i.onload = () => { Cert.epoch++; preview(); }; i.src = src; imgs.set(src, i); } return i.complete && i.naturalWidth ? i : null; }
+const imgs = new Map(); function logoImg(src) { if (!src) return null; let i = imgs.get(src); if (!i) { i = new Image(); i.onload = () => { Cert.epoch++; if (S.view === 'home') thumbs(); else preview(); }; i.src = src; imgs.set(src, i); } return i.complete && i.naturalWidth ? i : null; }
 function certData(b, s, i) {
   const [d1, d2] = dateText(b), grade = b.showGrade ? [b.stage, b.cls].filter(Boolean).join(' - ') : '', why = b.showReason ? [b.occasion, s?.ach || b.reason].filter(x => x?.trim()).join(' - ') : '';
   return { th: b.theme, orient: b.orient, nameFont: b.nameFont, nameScale: +b.nameScale || 1, kind: Math.max(0, i), logo: logoImg(b.logo), name: s?.name.trim() || 'اسم الطالبة', ghost: !s?.name.trim(), school: b.school.trim(), type: typeName(b), grade, reason: why, phrase: s?.phrase.trim() || '', extra: b.showExtra ? b.extra.trim() : '', title: b.texts.title, intro: b.texts.intro, teacherLabel: b.texts.teacherLabel, teacher: b.teacher.trim(), dateLabel: b.texts.dateLabel, date: d2 ? d1 : d1, date2: d2, closing: b.texts.closing };
@@ -42,28 +43,40 @@ let toastT; function toast(msg, act, fn) { const t = $('toast'); t.textContent =
 function dialog(html) { const d = $('dlg'); d.innerHTML = `<div>${html}</div>`; if (!d.open) d.showModal(); return d; }
 
 /* ---------- الدخول ---------- */
-function login() {
-  S = { ...S, view: 'login', id: null, q: '' }; B = null; document.body.dataset.th = 'pink'; who();
-  view.innerHTML = `<section class="hero"><canvas id="hero" aria-hidden="true"></canvas><form id="login"><h1>حديقة التكريم</h1><p>اكتبي بياناتكِ للدخول. شغلكِ السابق على هذا الجهاز يظهر لكِ بالاسم نفسه.</p><label class="f">اسم المعلمة<input id="l-teacher" required autocomplete="off"></label><label class="f">اسم المدرسة<input id="l-school" autocomplete="off"></label><button class="btn big">دخول</button></form></section>`;
-  hero();
+function auth(k) {
+  S = { ...S, view: 'auth', id: null, q: '' }; B = null; document.body.dataset.th = 'pink'; bar();
+  view.innerHTML = `<section class="hero tall"><canvas id="hero" aria-hidden="true"></canvas>${Account.html(k)}</section>`; Account.after(); hero();
 }
-function enter(name, school) {
-  Store.open(name); const p = profile(); if (p.teacher !== name || (school && p.school !== school)) Store.put({ ...p, teacher: name, school: school || p.school || '' });
-  who(); Store.all('batch').length || Store.loose() ? go('home') : ACT.new();
+const plain = t => { S.view = 'boot'; view.innerHTML = `<p class="empty wrap" style="margin-top:40px">${t}</p>`; bar(); };
+const bar = () => document.body.classList.toggle('out', !Store.ready || S.view === 'auth' || S.view === 'boot');
+/* تُفتح مساحة العمل بعد التحقق من الجلسة وتحميل أعمال صاحبتها */
+let opening = null;
+async function enter(u) {
+  if (Store.uid && Store.uid !== u.id) return location.reload(); if (Store.uid === u.id && S.view !== 'auth' && S.view !== 'boot' || opening === u.id) return;
+  opening = u.id; plain('جارٍ فتح مساحتكِ…');
+  try { await Store.open(u.id); if (opening !== u.id) return; go('home'); }
+  catch (e) { console.error('open', e?.code || '', e?.message); if (opening === u.id) plain('تعذّر تحميل أعمالكِ. تأكدي من الإنترنت.<br><br><button class="btn" data-act="reload">إعادة المحاولة</button>'); } finally { opening = null; }
 }
-function who() { document.body.classList.toggle('out', !Store.ready); $('exitBtn').hidden = !Store.who; }
+function leave() {
+  opening = null; aiBusy?.ctl.abort(); aiBusy = null; $('toast').classList.remove('on'); if ($('dlg').open) $('dlg').close(); if (Stage.on) Stage.stop();
+  const lost = Store.ready && Store.pending(); if (!lost) Store.close(); auth('in'); if (lost) $('u-msg').textContent = 'انتهت الجلسة قبل حفظ آخر تعديل. سجّلي الدخول بالحساب نفسه ليكتمل حفظه.'; scrollTo(0, 0);
+}
 
 /* ---------- الرئيسية ---------- */
 let heroRaf;
 function home() {
-  const all = Store.all('batch'), tp = Store.all('template'), q = S.q.trim(), L = all.filter(b => !q || [b.school, b.teacher, typeName(b), b.reason, b.occasion, ...b.students.map(s => s.name)].join(' ').includes(q));
+  const all = Store.all('batch'), tp = Store.all('template'), q = S.q.trim(), L = all.filter(b => !q || [b.title, b.school, b.teacher, typeName(b), b.reason, b.occasion, ...b.students.map(s => s.name)].join(' ').includes(q));
   document.body.dataset.th = profile().theme || 'pink';
-  view.innerHTML = `<section class="hero"><canvas id="hero" aria-hidden="true"></canvas><div><h1>حديقة التكريم</h1><p>أدخلي أسماء طالباتكِ، واعتمدي العبارات، ثم افتحي البوابة لتتفتح كل زهرة عن شهادة صاحبتها.</p><button class="btn big" data-act="new">تكريم جديد</button></div></section>
-  <div class="wrap">${Store.loose() ? `<div class="box loose"><p>على هذا الجهاز ${Store.loose() === 1 ? 'عمل محفوظ' : 'أعمال محفوظة'} من قبل خارج مساحتكِ. أضيفيها فقط إن كانت لكِ.</p><button class="btn ghost sm" data-act="take">إضافتها إلى أعمالي</button></div>` : ''}<div class="row"><h2>${profile().teacher ? 'أعمال ' + esc(profile().teacher) : 'مجموعات التكريم'}</h2>${all.length > 3 ? `<input id="q" class="search" type="search" placeholder="ابحثي باسم أو نوع" value="${esc(S.q)}" aria-label="بحث">` : ''}</div>
-  ${all.length ? `<div class="cards">${L.map(b => `<article class="card"><button class="thumb" data-act="open" data-id="${b.id}" aria-label="فتح المجموعة" style="background:${THEMES[b.theme].tint}"><canvas data-thumb="${b.id}"></canvas></button><div class="in"><span class="chip ${approved(b) ? 'y' : ''}">${approved(b) ? 'معتمدة' : 'مسودة'}</span><h3>${esc([typeName(b) || 'تكريم بلا نوع بعد', b.occasion].filter(Boolean).join(' - '))}</h3><small>${named(b).length ? esc(named(b).slice(0, 2).map(s => s.name.trim()).join('، ') + (named(b).length > 2 ? ` و${named(b).length - 2} غيرهن` : '')) : 'لم تُضف أسماء'}</small><small>${esc(dateText(b)[0])}</small><div class="row">${approved(b) ? `<button class="btn sm" data-act="play" data-id="${b.id}">تشغيل المشهد</button>` : `<button class="btn sm" data-act="open" data-id="${b.id}">متابعة</button>`}<button class="btn ghost sm" data-act="more" data-id="${b.id}">خيارات</button></div></div></article>`).join('') || '<p class="empty">لا توجد نتائج مطابقة.</p>'}</div>` : `<p class="empty">ستظهر هنا كل مجموعة تكريم تنشئينها، ويمكنكِ العودة إليها لتعديلها أو إعادة عرضها متى شئتِ.</p>`}
+  const me = esc(profile().teacher || ''), count = all.length === 1 ? 'لديكِ مشروع تكريم واحد.' : all.length === 2 ? 'لديكِ مشروعا تكريم.' : `لديكِ ${all.length} ${all.length <= 10 ? 'مشاريع' : 'مشروع'} تكريم.`; bar();
+  view.innerHTML = `<section class="hero"><canvas id="hero" aria-hidden="true"></canvas><div><h1>${all.length ? 'أهلاً' : 'مرحباً'}${me ? ' ' + me : ''}</h1><p>${all.length ? count : 'هذه مساحتكِ الخاصة، لا يراها غيركِ. أضيفي أسماء طالباتكِ واعتمدي العبارات، ثم افتحي البوابة لتتفتح كل زهرة عن شهادة صاحبتها.'}</p><button class="btn big" data-act="new">${all.length ? 'تكريم جديد' : 'ابدئي أول شهادة'}</button></div></section>
+  <div class="wrap"><div class="row"><h2>آخر الأعمال</h2>${all.length > 3 ? `<input id="q" class="search" type="search" placeholder="ابحثي باسم أو نوع" value="${esc(S.q)}" aria-label="بحث">` : ''}</div>
+  ${all.length ? `<div class="cards">${L.map(b => `<article class="card"><button class="thumb" data-act="open" data-id="${b.id}" aria-label="فتح المجموعة" style="background:${THEMES[b.theme].tint}"><canvas data-thumb="${b.id}"></canvas></button><div class="in"><span class="chip ${approved(b) ? 'y' : ''}">${approved(b) ? 'معتمدة' : 'مسودة'}</span><h3>${esc(titleOf(b))}</h3><small>${named(b).length ? esc(named(b).slice(0, 2).map(s => s.name.trim()).join('، ') + (named(b).length > 2 ? ` و${named(b).length - 2} غيرهن` : '')) : 'لم تُضف أسماء'}</small><small>${esc(dateText(b)[0])}</small><div class="row">${approved(b) ? `<button class="btn sm" data-act="play" data-id="${b.id}">تشغيل المشهد</button>` : `<button class="btn sm" data-act="open" data-id="${b.id}">متابعة</button>`}<button class="btn ghost sm" data-act="more" data-id="${b.id}">خيارات</button></div></div></article>`).join('') || '<p class="empty">لا توجد نتائج مطابقة.</p>'}</div>` : `<p class="empty">ستظهر هنا كل مجموعة تكريم تنشئينها، ويمكنكِ العودة إليها لتعديلها أو إعادة عرضها متى شئتِ.</p>`}
   <h2 style="margin-top:36px">القوالب</h2>${tp.length ? `<div class="cards">${tp.map(b => `<article class="card"><div class="in"><h3>${esc(b.label)}</h3><small>${esc([typeName(b), 'الثيم ' + THEMES[b.theme].name].filter(Boolean).join('، '))}</small><small>${esc(b.reason)}</small><div class="row"><button class="btn sm" data-act="useT" data-id="${b.id}">استخدام القالب</button><button class="btn ghost sm" data-act="del" data-id="${b.id}">حذف</button></div></div></article>`).join('')}</div>` : '<p class="empty">احفظي أي مجموعة قالباً من «خيارات» لتبدئي بها تكريماً جديداً بأسماء جديدة، بالنصوص والشكل نفسيهما.</p>'}</div>`;
-  for (const cv of view.querySelectorAll('[data-thumb]')) { const b = Store.get(cv.dataset.thumb), s = named(b)[0], d = certData(b, s, 0), z = Cert.size(d), k = 420 / z.w; cv.width = 420; cv.height = z.h * k; Cert.draw(cv.getContext('2d'), 0, 0, k, 1, d); }
+  thumbs();
   hero();
+}
+function thumbs() {
+  for (const cv of view.querySelectorAll('[data-thumb]')) { const b = Store.get(cv.dataset.thumb), s = named(b)[0], d = certData(b, s, 0), z = Cert.size(d), k = 420 / z.w; cv.width = 420; cv.height = z.h * k; Cert.draw(cv.getContext('2d'), 0, 0, k, 1, d); }
 }
 function hero() {
   cancelAnimationFrame(heroRaf); const cv = $('hero'); if (!cv) return; const c = cv.getContext('2d'), t0 = performance.now(), still = matchMedia('(prefers-reduced-motion:reduce)').matches; let n = 0;
@@ -111,7 +124,12 @@ let pvT; function preview() {
 }
 
 /* ---------- الذكاء الاصطناعي ---------- */
-const AI_MSG = { not_granted: 'لم يُسمح باستخدام Claude في هذه الصفحة، فاستُخدمت مكتبة العبارات الجاهزة.', sampling_disabled: 'الذكاء الاصطناعي غير متاح لهذا الحساب، فاستُخدمت مكتبة العبارات الجاهزة.', rate_limited: 'بلغتِ حد الاستخدام مؤقتاً. حاولي بعد قليل أو اكتبي العبارة بنفسكِ.', session_expired: 'انتهت الجلسة. سجّلي الدخول من جديد ثم أعيدي المحاولة.' };
+const AI_MSG = { daily_limit: 'بلغتِ حد عبارات اليوم. اكتبي العبارة بنفسكِ أو عودي غداً.', rate_limited: 'الخدمة مزدحمة الآن. حاولي بعد قليل أو اكتبي العبارة بنفسكِ.', session_expired: 'انتهت الجلسة. سجّلي الدخول من جديد.' };
+/* الطلب إلى خادم المنصة، وهو من يخاطب Claude. لا تُرسل أسماء الطالبات */
+async function ask(b, part, avoid, signal) {
+  const r = await fetch('api/phrases', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await Account.token() }, body: JSON.stringify({ type: b.type, custom: b.custom, occasion: b.occasion, reason: b.reason, stage: b.stage, cls: b.cls, extra: b.extra, tone: b.tone, len: b.len, list: part.map(s => ({ ach: s.ach })), avoid: avoid.slice(-12) }) });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw { code: j.code || 'failed' }; return j.phrases;
+}
 const setPhrase = (s, text, src) => { if (s.phrase.trim() && s.phrase !== text) s.hist = [...s.hist, [s.phrase, s.src]].slice(-6); s.phrase = text; s.src = src; s.ok = ''; };
 const LIBSRC = 'من مكتبة العبارات الجاهزة', AISRC = 'كتبها الذكاء الاصطناعي';
 async function generate(list) {
@@ -119,28 +137,22 @@ async function generate(list) {
   const used = b.students.map(s => s.phrase).filter(Boolean).concat(list.flatMap(s => s.hist.map(h => h[0])));
   const lib = L => L.forEach(s => { const p = libPhrase(b.type, used); used.push(p); setPhrase(s, p, LIBSRC); });
   try {
-    if (ai === undefined && window.claude?.use) ai = await Promise.race([claude.use('sample'), sleep(12000).then(() => undefined)]);
-    if (!ai) { lib(list); toast('الذكاء الاصطناعي غير متاح هنا الآن، فاختيرت عبارات من المكتبة الجاهزة تناسب نوع التكريم.'); }
-    else for (let i = 0; i < list.length; i += 10) {
-      const part = list.slice(i, i + 10), r = await ai.json(aiPrompt(b, part, used), { cache: false, signal: ctl.signal }); let bad = 0;
+    for (let i = 0; i < list.length; i += 10) {
+      const part = list.slice(i, i + 10), r = await ask(b, part, used, ctl.signal); let bad = 0;
       if (ses !== Store.session) return;
       part.forEach((s, k) => { const x = Array.isArray(r) ? r.find(y => y?.i === k) : null, t = typeof x?.text === 'string' ? x.text.replace(/^[«"“\s]+|[»"”\s]+$/g, '').trim().slice(0, 700) : ''; if (t) { setPhrase(s, t, AISRC); used.push(t); } else bad++; aiBusy.ids.delete(s.id); });
       Store.put(b); if (B === b && S.step === 1) pane(); if (bad) toast('لم تكتمل بعض العبارات. اضغطي «عبارة جديدة» لمن بقيت بلا عبارة.');
     }
   } catch (e) {
     if (ses !== Store.session) return;
-    if (e?.code === 'not_granted' || e?.code === 'sampling_disabled') { ai = null; lib(list); toast(AI_MSG[e.code]); }
-    else if (e?.code !== 'cancelled') toast(AI_MSG[e?.code] || 'تعذّرت كتابة العبارة. أعيدي المحاولة أو اكتبيها بنفسكِ.');
+    if (e?.code === 'not_configured') { lib(list); toast('الذكاء الاصطناعي غير مفعّل في المنصة بعد، فاختيرت عبارات من المكتبة الجاهزة تناسب نوع التكريم.'); }
+    else if (e?.name !== 'AbortError') toast(AI_MSG[e?.code] || 'تعذّرت كتابة العبارة. أعيدي المحاولة أو اكتبيها بنفسكِ.');
   } finally { if (aiBusy?.ctl === ctl) aiBusy = null; if (ses === Store.session) Store.put(b); if (B === b) { pane(); } }
 }
 
 /* ---------- التصدير ---------- */
-const IN_CLAUDE = !!window.claude?.use, clean = s => s.replace(/[\\/:*?"<>|]+/g, ' ').trim();
+const clean = s => s.replace(/[\\/:*?"<>|]+/g, ' ').trim();
 async function saveFile(filename, blob) {
-  if (IN_CLAUDE) {
-    if (dl === undefined) dl = await claude.use('downloads'); if (!dl) { toast('لا يمكن حفظ الملفات من هذا العرض. افتحي الصفحة من حسابكِ في Claude.'); return false; }
-    try { await dl.save({ filename, data: blob }); return true; } catch (e) { toast({ declined: 'أُلغي الحفظ.', rate_limited: 'انتظري قليلاً ثم أعيدي الحفظ.', host_unavailable: 'هذا التطبيق لا يحفظ الملفات. افتحي الصفحة من المتصفح.' }[e?.code] || 'تعذّر حفظ الملف. أعيدي المحاولة.'); return false; }
-  }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return true;
 }
 async function working(msg, fn) { const d = dialog(`<h2>${msg}</h2><progress id="pg" max="1"></progress>`); try { return await fn(v => { const p = $('pg'); if (p) p.value = v; }); } catch (e) { console.error(e); toast('تعذّر تجهيز الملف. أعيدي المحاولة.'); } finally { d.close(); } }
@@ -149,7 +161,6 @@ async function savePdf(list, name) { const b = await working('تجهيز ملف 
 async function savePng(i) { const L = named(B), b = await working('تجهيز الصورة…', () => Export.png(certData(B, L[i], i))); if (b && await saveFile(`شهادة ${clean(L[i].name)}.png`, b)) toast('جُهّزت الصورة.'); }
 const allData = () => named(B).map((s, i) => certData(B, s, i)), fileAll = () => clean(`شهادات ${typeName(B)}`);
 async function print() {
-  if (IN_CLAUDE) { const b = await working('تجهيز ملف الطباعة…', st => Export.pdf(allData(), (i, n) => st(i / n))); if (b && await saveFile(fileAll() + ' للطباعة.pdf', b)) toast('افتحي الملف المحفوظ واختاري «طباعة»؛ مقاسه A4 جاهز.'); return; }
   await working('تجهيز الطباعة…', async st => { const p = $('paper'); p.textContent = ''; const L = allData(); for (let i = 0; i < L.length; i++) { const cv = Cert.render(L[i], 2480), im = new Image(); im.src = cv.toDataURL('image/jpeg', .92); await im.decode(); p.append(im); st(i / L.length); } let q = $('pgs'); if (!q) { q = document.createElement('style'); q.id = 'pgs'; document.head.append(q); } q.textContent = `@page{size:A4 ${B.orient === 'land' ? 'landscape' : 'portrait'};margin:0}`; }); window.print();
 }
 let vid; function videoDlg() {
@@ -171,16 +182,24 @@ function go(v, id, step = 0) { S = { ...S, view: v, id, step, pv: 0 }; B = id ? 
 const byId = id => B.students.find(s => s.id === id), refresh = () => { save(); pane(); };
 function play(id) { const b = Store.get(id); if (!approved(b)) return; if (B !== b) { B = b; } const back = S.view; $('toast').classList.remove('on'); Stage.start(filmOf(b), { save: i => dialog(`<h2>حفظ شهادة ${esc(named(b)[i].name)}</h2><div class="row"><button class="btn" data-act="one" data-f="pdf" data-v="${i}">PDF</button><button class="btn" data-act="one" data-f="png" data-v="${i}">صورة PNG</button><button class="btn ghost" data-act="closeD">إغلاق</button></div>`), exit: () => { if (back === 'home') { B = null; home(); } } }); }
 const ACT = {
-  home: () => Store.ready && go('home'), logout: () => { aiBusy?.ctl.abort(); aiBusy = null; $('toast').classList.remove('on'); Store.exit(); login(); scrollTo(0, 0); }, take: () => { const n = Store.take(); home(); toast(n === 1 ? 'أُضيف العمل إلى أعمالكِ.' : 'أُضيفت الأعمال إلى أعمالكِ.'); },
+  home: () => Store.ready && S.view !== 'auth' && S.view !== 'boot' && go('home'), auth: d => auth(d.v), reload: () => location.reload(),
+  logout: async () => { if ($('dlg').open) $('dlg').close(); aiBusy?.ctl.abort(); if (Store.pending() && !await Promise.race([Store.flush(), sleep(6000).then(() => false)]) && Store.pending()) return dialog('<h2>لم يُحفظ آخر تعديل</h2><p>تعذّر الاتصال، والخروج الآن يفقدكِ آخر ما كتبتِه.</p><div class="row"><button class="btn" data-act="closeD">البقاء</button><button class="btn ghost" data-act="outNow">الخروج دون حفظ</button></div>'); ACT.outNow(); },
+  outNow: async () => { Store.close(); await Account.out(); leave(); },
+  ren: d => { const b = Store.get(d.id); dialog(`<h2>إعادة التسمية</h2><label class="f">اسم المشروع<input id="rn" maxlength="150" value="${esc(titleOf(b))}"></label><div class="row"><button class="btn" data-act="renOk" data-id="${d.id}">حفظ</button><button class="btn ghost" data-act="closeD">إلغاء</button></div>`); $('rn').select(); },
+  renOk: d => { const b = Store.get(d.id); b.title = $('rn').value.trim(); Store.put(b); $('dlg').close(); home(); },
   new: () => { const b = blank(); Store.put(b); go('edit', b.id); }, open: d => go('edit', d.id, approved(Store.get(d.id)) ? 3 : 0), play: d => play(d.id),
-  more: d => dialog(`<h2>خيارات المجموعة</h2><div class="pane"><button class="btn ghost" data-act="open" data-id="${d.id}">فتح وتعديل</button><button class="btn ghost" data-act="dup" data-id="${d.id}">مجموعة جديدة بالتصميم نفسه</button><button class="btn ghost" data-act="tpl" data-id="${d.id}">حفظ قالباً</button><button class="btn ghost" data-act="del" data-id="${d.id}">حذف المجموعة</button><button class="btn" data-act="closeD">إغلاق</button></div>`),
+  more: d => dialog(`<h2>خيارات المجموعة</h2><div class="pane"><button class="btn ghost" data-act="open" data-id="${d.id}">فتح وتعديل</button><button class="btn ghost" data-act="ren" data-id="${d.id}">إعادة التسمية</button><button class="btn ghost" data-act="dup" data-id="${d.id}">مجموعة جديدة بالتصميم نفسه</button><button class="btn ghost" data-act="tpl" data-id="${d.id}">حفظ قالباً</button><button class="btn ghost" data-act="del" data-id="${d.id}">حذف المجموعة</button><button class="btn" data-act="closeD">إغلاق</button></div>`),
   dup: d => { const b = blank(Store.get(d.id)); Store.put(b); $('dlg').close(); go('edit', b.id); toast('أُنشئت مجموعة جديدة. أضيفي الأسماء وحدّثي السبب إن لزم.'); },
   useT: d => { const b = blank(Store.get(d.id)); Store.put(b); go('edit', b.id); },
   tpl: d => { const b = Store.get(d.id); dialog(`<h2>حفظ قالباً</h2><label class="f">اسم القالب<input id="tn" value="${esc([typeName(b), b.occasion].filter(Boolean).join(' - ') || 'قالب جديد')}"></label><p class="note">يحفظ القالب نوع التكريم والنصوص والشكل، بلا أسماء الطالبات.</p><div class="row"><button class="btn" data-act="tplOk" data-id="${d.id}">حفظ</button><button class="btn ghost" data-act="closeD">إلغاء</button></div>`); },
-  tplOk: d => { const b = Store.get(d.id), { students, ok, date, ...r } = b; Store.put({ ...JSON.parse(JSON.stringify(r)), id: uid(), kind: 'template', created: Date.now(), label: $('tn').value.trim() || 'قالب' }); $('dlg').close(); if (S.view === 'home') home(); toast('حُفظ القالب في الصفحة الرئيسية.'); },
-  del: d => { $('dlg').close(); Store.remove(d.id); home(); toast('حُذف.', 'تراجع', () => { Store.restore(d.id); if (S.view === 'home') home(); }); },
-  settings: () => { const p = profile(); dialog(`<h2>بياناتي</h2><p class="note">تُعبّأ تلقائياً في كل تكريم جديد، ولا تغيّر المجموعات السابقة.</p><label class="f">اسم المعلمة<input id="p-teacher" value="${esc(p.teacher)}"></label><label class="f">اسم المدرسة<input id="p-school" value="${esc(p.school)}"></label><label class="f">الثيم المفضل<select id="p-theme">${Object.entries(THEMES).map(([k, t]) => `<option value="${k}" ${p.theme === k ? 'selected' : ''}>${t.name}</option>`).join('')}</select></label><div class="row"><button class="btn" data-act="saveP">حفظ</button><button class="btn ghost" data-act="closeD">إلغاء</button></div>`); },
-  saveP: () => { const n = $('p-teacher').value.trim(); if (Store.who && !n) return toast('اكتبي اسم المعلمة.'); if (!Store.rename(n)) { $('dlg').close(); return toast('يوجد عمل محفوظ بهذا الاسم على الجهاز. للوصول إليه اخرجي ثم ادخلي به.'); } Store.put({ ...profile(), deleted: false, teacher: $('p-teacher').value.trim(), school: $('p-school').value.trim(), theme: $('p-theme').value }); $('dlg').close(); if (S.view === 'home') home(); toast('حُفظت بياناتكِ.'); },
+  tplOk: d => { const b = Store.get(d.id), { students, ok, date, title, ...r } = b; Store.put({ ...JSON.parse(JSON.stringify(r)), id: uid(), kind: 'template', created: Date.now(), label: $('tn').value.trim() || 'قالب' }); $('dlg').close(); if (S.view === 'home') home(); toast('حُفظ القالب في الصفحة الرئيسية.'); },
+  del: d => { $('dlg').close(); const it = Store.remove(d.id); home(); toast('حُذف.', 'تراجع', () => { Store.restore(it); if (S.view === 'home') home(); }); },
+  settings: () => { const p = profile(); dialog(`<h2>بياناتي</h2><p class="note">الاسم والمدرسة يُعبّآن تلقائياً في كل تكريم جديد، ولا يغيّران المشاريع السابقة.</p><label class="f">اسم المعلمة<input id="p-teacher" maxlength="120" value="${esc(p.teacher)}"></label><label class="f">اسم المدرسة<input id="p-school" maxlength="200" value="${esc(p.school)}"></label><label class="f">الثيم المفضل<select id="p-theme">${Object.entries(THEMES).map(([k, t]) => `<option value="${k}" ${p.theme === k ? 'selected' : ''}>${t.name}</option>`).join('')}</select></label><div class="row"><button class="btn" data-act="saveP">حفظ</button><button class="btn ghost" data-act="closeD">إلغاء</button></div>
+    <details><summary>تغيير البريد الإلكتروني</summary><div class="pane"><label class="f">البريد الإلكتروني<input id="p-email" type="email" dir="ltr" autocomplete="email" value="${esc(Account.email)}"></label><button class="btn ghost sm" data-act="saveE">تغيير البريد</button></div></details>
+    <details><summary>تغيير كلمة المرور</summary><div class="pane"><label class="f">كلمة المرور الحالية<input id="p-old" type="password" dir="ltr" autocomplete="current-password"></label><label class="f">كلمة المرور الجديدة (8 خانات على الأقل)<input id="p-new" type="password" dir="ltr" autocomplete="new-password"></label><button class="btn ghost sm" data-act="savePw">تغيير كلمة المرور</button></div></details><p class="note" id="p-msg" role="alert"></p>`); },
+  saveP: () => { const n = $('p-teacher').value.trim(); if (!n) return $('p-msg').textContent = 'اكتبي اسم المعلمة.'; Store.put({ ...profile(), teacher: n, school: $('p-school').value.trim(), theme: $('p-theme').value }); $('dlg').close(); if (S.view === 'home') home(); toast('حُفظت بياناتكِ.'); },
+  saveE: async () => { const v = $('p-email').value.trim(), m = $('p-msg'); if (!$('p-email').checkValidity() || !v || v === Account.email) return m.textContent = 'اكتبي بريداً جديداً صحيحاً.'; try { await Account.setEmail(v); m.textContent = 'أرسلنا رابط تأكيد إلى بريدكِ الحالي والجديد. يتغير البريد بعد فتح الرابطين.'; } catch (e) { m.textContent = Account.why(e); } },
+  savePw: async () => { const v = $('p-new').value, m = $('p-msg'); if (v.length < 8) return m.textContent = 'كلمة المرور الجديدة 8 خانات على الأقل.'; try { await Account.setPass($('p-old').value, v); $('p-old').value = $('p-new').value = ''; m.textContent = 'تغيّرت كلمة المرور.'; } catch (e) { m.textContent = e?.code === 'invalid_credentials' ? 'كلمة المرور الحالية غير صحيحة.' : Account.why(e); } },
   closeD: () => $('dlg').close(),
   step: d => { S.step = +d.v; pane(); scrollTo(0, 0); }, pv: d => { const n = named(B).length; S.pv = (S.pv + +d.v + n) % n; preview(); },
   type: d => { B.type = d.v; refresh(); }, set: d => { B[d.k] = d.v; document.body.dataset.th = B.theme; refresh(); },
@@ -205,7 +224,6 @@ document.addEventListener('input', e => {
   else if (d.phrase) { const s = byId(d.phrase); s.phrase = el.value; if (!s.src.includes('بتعديلكِ')) s.src = s.src ? s.src + '، بتعديلكِ' : 'كتبتِها بنفسكِ'; S.pv = named(B).indexOf(s); const w = el.closest('.ph'), ok = phraseOk(B, s), btn = w.querySelector('[data-act=okP]'); w.classList.toggle('on', ok); w.querySelector('.chip')?.remove(); btn.disabled = !s.phrase.trim() || ok; btn.classList.toggle('ok', ok); btn.textContent = ok ? 'تم الاعتماد' : 'اعتماد العبارة'; const all = view.querySelector('[data-act=okAll]'); if (all) all.disabled = false; } else return;
   save(); steps(); preview();
 });
-document.addEventListener('submit', e => { if (e.target.id !== 'login') return; e.preventDefault(); const n = $('l-teacher').value.trim(); if (n) enter(n, $('l-school').value.trim()); });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset?.sn) { e.preventDefault(); ACT.addS(); } });
 document.addEventListener('focusin', e => { if (e.target.dataset?.phrase && B) { S.pv = Math.max(0, named(B).findIndex(s => s.id === e.target.dataset.phrase)); preview(); } });
 document.addEventListener('change', async e => {
@@ -214,16 +232,13 @@ document.addEventListener('change', async e => {
 addEventListener('resize', preview);
 
 /* ---------- البدء ---------- */
-Store.onState = t => $('saved').textContent = t;
-Store.onRemote = () => { if (S.view === 'home') home(); else if (B && !view.contains(document.activeElement)) { const n = Store.get(B.id); if (n && n !== B && !aiBusy) { B = n; if (!n.deleted) pane(); } } };
+Store.on.state = t => $('saved').textContent = t; Store.on.name = titleOf;
+/* لا تُستبدل الشاشة أثناء العرض أو التصدير أو الكتابة بالذكاء الاصطناعي */
+Store.on.idle = () => !Stage.on && !$('dlg').open && !aiBusy;
+Store.on.remote = () => { if (S.view === 'home') { if (document.activeElement?.id !== 'q') home(); } else if (S.view === 'edit' && B) { const n = Store.get(B.id); if (!n) { go('home'); toast('حُذف هذا المشروع من جهاز آخر.'); } else if (n !== B) { B = n; document.body.dataset.th = B.theme; pane(); } } };
+Store.on.conflict = (from, to) => { if (S.id === from) S.id = to; if (S.view === 'home') home(); toast('عُدّل هذا المشروع من جهاز آخر في الوقت نفسه، فحُفظ تعديلكِ هنا في نسخة ثانية.'); };
 const mark = $('mark').getContext('2d'); mark.translate(44, 62); lotus(mark, 40, 1, THEMES.pink.petals[2], THEMES.pink.leaf);
-const resume = d => { who(); if (d?.view === 'edit' && Store.get(d.id)) go('edit', d.id, d.step || 0); else go('home'); };
-/* صاحبة الحساب تدخل مباشرة إلى مساحتها، وغيرها تدخل باسمها. لا يُعرض أي عمل قبل معرفة صاحبته */
-async function boot(d) {
-  if (IN_CLAUDE) { view.innerHTML = '<p class="empty wrap" style="margin-top:40px">جارٍ فتح مساحتكِ…</p>'; const acc = await Promise.race([Store.connect().catch(() => false), sleep(12000).then(() => false)]); if (acc) { await Promise.race([acc(), sleep(8000)]); return resume(d); } }
-  const n = Store.last(); if (n) { Store.open(n); resume(d); } else login();
-}
-const hot = window.claude?.hot; hot?.snapshot?.(() => { Store.now(); return { view: S.view, id: S.id, step: S.step }; }); hot?.ready ? hot.ready(boot) : boot(hot?.data);
-if (IN_CLAUDE) { claude.use('sample').then(x => ai = x); claude.use('downloads').then(x => dl = x); }
+plain('جارٍ التحميل…');
+Account.start({ screen: auth, onUser: enter, onOut: () => { if (S.view !== 'auth') leave(); } }).then(ok => { if (!ok) plain('لم تُربط المنصة بخدمة الحسابات بعد. خطوات الربط في ملف SETUP.md.'); }).catch(e => { console.error(e); plain('تعذّر تشغيل المنصة. أعيدي تحميل الصفحة.'); });
 Promise.all(['400 20px Amiri', '700 20px Amiri', '700 20px "Aref Ruqaa"', '700 20px "Reem Kufi"', '400 20px Tajawal', '500 20px Tajawal', '700 20px Tajawal'].map(f => document.fonts.load(f, 'نص ab ١'))).then(() => { Cert.epoch++; if (S.view === 'home') { if (!$('dlg').open) home(); } else preview(); });
 }

@@ -1,0 +1,12 @@
+{
+  "name": "takreem",
+  "private": true,
+  "type": "commonjs",
+  "engines": { "node": "22.x" },
+  "scripts": {
+    "stack": "bash tests/stack.sh",
+    "dev": "node tests/server.js",
+    "test:isolation": "node tests/isolation.js"
+  },
+  "dependencies": { "@anthropic-ai/sdk": "^1.25.0" }
+}
