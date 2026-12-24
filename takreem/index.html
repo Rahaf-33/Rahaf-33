@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>حديقة التكريم</title>
+<meta name="claude:search" content="منصة عربية لإنشاء شهادات تكريم متحركة للطالبات. تُدخل المعلمة البيانات والأسماء، ويكتب الذكاء الاصطناعي عبارة لكل طالبة، ثم تُفتح بوابة حديقة وتتفتح زهرة كل طالبة عن شهادتها. ثيم وردي أو سماوي، وتصدير PDF وPNG وMP4. Arabic animated award certificate maker with a garden theme.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body data-th="pink">
+<div id="app">
+  <header id="bar">
+    <button class="brand" data-act="home"><canvas id="mark" width="88" height="88" aria-hidden="true"></canvas><span>حديقة التكريم</span></button>
+    <span id="saved" role="status"></span>
+    <button class="btn ghost" data-act="settings">بياناتي</button>
+    <claude-share></claude-share>
+  </header>
+  <main id="view"></main>
+</div>
+<div id="stage" hidden role="dialog" aria-label="مشهد التكريم">
+  <canvas id="cv"></canvas>
+  <div id="spots"></div>
+  <div class="top"><button class="pill" data-act="replay"><span class="w">العودة إلى </span>البوابة</button><button class="pill" data-act="auto" id="autoBtn">عرض تلقائي</button><i></i><button class="pill" data-act="mute" id="muteBtn">كتم الصوت</button><button class="pill" data-act="full" id="fullBtn">ملء الشاشة</button><button class="pill" data-act="exit">إنهاء العرض</button></div>
+  <div class="foot" id="foot"></div>
+</div>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="paper"></div>
+<script src="js/scene.js"></script>
+<script src="js/cert.js"></script>
+<script src="js/phrases.js"></script>
+<script src="js/sound.js"></script>
+<script src="vendor/mp4-muxer.js"></script>
+<script src="js/export.js"></script>
+<script src="js/store.js"></script>
+<script src="js/stage.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
